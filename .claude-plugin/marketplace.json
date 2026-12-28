@@ -3,14 +3,14 @@
   "owner": { "name": "ProblmZro" },
   "metadata": {
     "description": "한국어 글에서 AI가 쓴 티를 지우는 unslop-ko 플러그인",
-    "version": "0.1.1"
+    "version": "0.2.0"
   },
   "plugins": [
     {
       "name": "unslop-ko",
       "source": "./",
-      "description": "한국어 글에서 AI가 쓴 티를 지운다. 진단, 윤문, 점검 에이전트 세 개와 숫자 대조 스크립트로 뜻을 지키면서 고친다.",
-      "version": "0.1.1",
+      "description": "AI가 쓴 한국어 글을 용도와 강도에 맞춰 다듬는다. 내용과 구조는 두고 표현만 고치며, 정보가 모자란 곳을 짚어 준다.",
+      "version": "0.2.0",
       "keywords": ["korean", "writing", "ai-slop", "humanizer", "윤문"]
     }
   ]
