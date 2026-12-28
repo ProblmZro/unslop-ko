@@ -9,8 +9,9 @@ count   기호와 그 밖의 AI 티 개수, 고를 길(short 또는 full)을 JSO
         tells는 눈에 띄는 AI 티의 종류다. 셋 이상이거나, WEAK가 아닌 것이 둘 이상이거나,
         줄 머리 이모지가 넷 이상이면 dense가 true다.
 compare 원문에만 있는 숫자, 고친 글에만 있는 숫자, 기호 개수, 바뀐 비율을 낸다.
-        숫자가 어긋나면 종료 코드 1. 강도(기본 normal)에서 바꿔도 되는 양을 넘거나,
-        연결어미 뒤 쉼표가 늘거나, light와 normal에서 문단 수가 달라지면 2.
+        숫자나 순서가 어긋나면 종료 코드 1. 원문이 dense면 한도가 더 크다. 강도(기본 normal)에서 바꿔도 되는 양을 넘거나,
+        연결어미 뒤 쉼표가 늘거나(두 번 다듬을 때는 티로 셀 만큼 늘었을 때만),
+        문단이나 목록 수가 달라지면 2. 일반 글의 strong은 문단과 목록을 합칠 수 있다.
 """
 import difflib
 import json
@@ -22,8 +23,13 @@ MARKS = "·→—"
 NUM = re.compile(r"\d+(?:[.,:/~]\d+)*%?")
 SHORT_MAX_CHARS = 500
 MAX_CHANGE = {"light": 0.10, "normal": 0.25, "strong": 0.50}
+MAX_CHANGE_DENSE = {"light": 0.10, "normal": 0.50, "strong": 0.60}  # 티가 심한 글은 문장을 새로 쓴다
 LINK_COMMA = re.compile(r"[가-힣](?:고|며|지만|는데|아서|어서|면서|니|면|도록),")
 BOLD_LEAD = re.compile(r"^\s*(?:[-*]\s+)?\*\*[^*\n]+\*\*", re.M)
+# 한 줄이 통째로 구인데 마침표로 끝난 것. 서술어나 명사형 어미로 끝나면 문장으로 본다
+PHRASE_LINE = re.compile(r"^(?![^\n]*[.!?][ \t]+\S)[^\n]*[가-힣A-Za-z\d)%」』'\"’”](?<![다요죠까네라자지오음임함됨])\.[ \t]*$", re.M)
+LIST_ITEM = re.compile(r"^[ \t]*(?:[-+*][ \t]+|\d+[.)][ \t]+(?!\d{1,2}\.)|[•▪✅✔])", re.M)
+DATE_LINE = re.compile(r"\d{4}\.\s?\d{1,2}\.\s?\d{1,2}\.\s*$")
 LABEL_LINE = re.compile(r"^\s*(?:[-*]\s+)?[^\s:：|][^:：|\n]{0,14}[:：]\s+\S", re.M)
 
 DENSE_KINDS, DENSE_STRONG, DENSE_EMOJI = 3, 2, 4
@@ -66,6 +72,8 @@ def others(text):
         "link_comma": len(LINK_COMMA.findall(text)),
         "sentences": len([s for s in re.split(r"[.!?]\s|\n", text) if len(s.strip()) > 5]),
         "bold_lead": len(BOLD_LEAD.findall(text)),
+        "phrase_period": len([m for m in PHRASE_LINE.findall(text) if not DATE_LINE.search(m)]),
+        "corner_quote": len(re.findall(r"[「『]", text)),
         "parenthesis": text.count("("),
         "label_line": len(LABEL_LINE.findall(text)),
         "not_x_but_y": text.count("아니라"),
@@ -98,32 +106,59 @@ def count(path):
 
 
 def blocks(text):
-    return len([b for b in re.split(r"\n\s*\n", text) if b.strip()])
+    return [b for b in re.split(r"\n\s*\n", text) if b.strip()]
+
+
+def list_size(block):
+    """기호를 뗀 '이름: 내용' 목록도 한 줄에 한 항목으로 센다."""
+    lines = block.splitlines()
+    if len(lines) >= 2 and all(LABEL_LINE.match(line) for line in lines):
+        return len(lines)
+    if len(lines) >= 2 and not LIST_ITEM.search(block) and all(
+            re.match(TELLS["장식 이모지"][0], line) for line in lines):
+        return len(lines)
+    return len(LIST_ITEM.findall(block))
 
 
 def compare(before_path, after_path, strength="normal"):
     before, after = read(before_path), read(after_path)
     missing = nums(before) - nums(after)
     added = nums(after) - nums(before)
+    reordered = not (missing or added) and NUM.findall(before) != NUM.findall(after)
     rate = 1 - difflib.SequenceMatcher(None, before, after, autojunk=False).ratio()
+    dense = is_dense(before, tells(before, others(before)["sentences"]))
+    limit = (MAX_CHANGE_DENSE if dense else MAX_CHANGE)[strength]
     problems = []
-    if rate > MAX_CHANGE[strength]:
-        problems.append(f"바뀐 비율 {rate:.0%}, 이 강도의 한도 {MAX_CHANGE[strength]:.0%}")
-    if len(LINK_COMMA.findall(after)) > len(LINK_COMMA.findall(before)):
+    rewrite = dense and strength != "light"
+    if reordered:
+        problems.append("숫자가 나온 순서가 달라졌다")
+    if rate > limit:
+        problems.append(f"바뀐 비율 {rate:.0%}, 이 강도의 한도 {limit:.0%}")
+    more = len(LINK_COMMA.findall(after)) > len(LINK_COMMA.findall(before))
+    if more and (not rewrite or "연결어미 뒤 쉼표" in tells(after, others(after)["sentences"])):
         problems.append("연결어미 뒤 쉼표가 늘었다")
-    if strength != "strong" and blocks(before) != blocks(after):
-        problems.append(f"문단 수가 {blocks(before)}개에서 {blocks(after)}개로 달라졌다")
+    if strength != "strong" or rewrite:
+        left, right = blocks(before), blocks(after)
+        if len(left) != len(right):
+            problems.append(f"문단 수가 {len(left)}개에서 {len(right)}개로 달라졌다")
+        else:
+            for i, (a, b) in enumerate(zip(left, right), 1):
+                if list_size(a) != list_size(b):
+                    problems.append(f"{i}문단의 목록 항목 수가 달라졌다")
+                if nums(a) != nums(b) and not (missing or added or reordered):
+                    problems.append(f"{i}문단의 숫자가 다른 문단으로 옮겨졌다")
     out = {
         "strength": strength,
+        "dense": dense,
         "problems": problems,
         "missing_numbers": dict(missing),
         "added_numbers": dict(added),
         "marks_before": marks(before),
         "marks_after": marks(after),
         "change_rate": round(rate, 3),
-        "numbers_ok": not missing and not added,
+        "numbers_ok": not (missing or added or reordered),
     }
-    code = 1 if (missing or added) else (2 if problems else 0)
+    code = 1 if not out["numbers_ok"] else (2 if problems else 0)
     return out, code
 
 

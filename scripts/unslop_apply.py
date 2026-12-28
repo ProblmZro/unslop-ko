@@ -4,10 +4,12 @@
   python3 unslop_apply.py 원문.txt 수정.json 고친글.txt [--skip 2,5]
 
 수정 목록은 {"edits": [{"id": 1, "before": "...", "after": "..."}]} 꼴이다.
-before가 원문에 없거나 두 번 이상 나오거나 서로 겹치면 아무것도 쓰지 않고 종료 코드 1을 낸다.
+before가 원문에 없거나 위치가 모호하거나 서로 겹치면 아무것도 쓰지 않고 종료 코드 1을 낸다.
+at가 있으면 해당 문자 위치에서만 대조한다.
 --skip에 적은 id는 적용하지 않는다. 늘 원문에서 다시 시작하므로 되돌릴 때도 이것을 쓴다.
 """
 import json
+import os
 import re
 import sys
 
@@ -30,15 +32,19 @@ def plan(text, edits, skip):
         if not isinstance(before, str) or not before or not isinstance(after, str):
             errors.append(f"{n}번: before나 after가 없다")
             continue
-        start = text.find(before)
+        at = e.get("at")  # unslop_diff.py가 만든 목록에만 있다. 같은 문장이 두 번 나와도 자리를 안다
+        if "at" in e and (type(at) is not int or at < 0 or not text.startswith(before, at)):
+            errors.append(f"{n}번: 원문에서 지정한 위치와 구절이 맞지 않는다. 수정 목록을 다시 만든다")
+            continue
+        start = at if at is not None else text.find(before)
         if start < 0:
             errors.append(f"{n}번: 원문에 없는 구절이다: {before[:40]}")
             continue
-        if text.find(before, start + 1) >= 0:
+        if at is None and text.find(before, start + 1) >= 0:
             errors.append(f"{n}번: 원문에 두 번 이상 나온다. 앞뒤를 더 붙인다: {before[:40]}")
             continue
         end = start + len(before)
-        if not after:  # 문장을 지우면 뒤에 남는 칸도 지운다
+        if not after and at is None:  # 자동 목록은 뒤의 공백까지 이미 계산했다
             end += len(re.match(r"[ \t]*", text[end:]).group())
         spans.append((start, end, after, n))
     errors += [f"없는 id를 빼려 했다: {n}" for n in sorted(skip - seen)]
@@ -54,7 +60,8 @@ def main(argv):
     if len(args) == 5 and args[3] == "--skip":
         skip = {s.strip() for s in args[4].split(",") if s.strip()}
         args = args[:3]
-    if len(args) != 3 or args[0] == args[2]:
+    if len(args) != 3 or (os.path.exists(args[2]) and any(
+            os.path.exists(p) and os.path.samefile(p, args[2]) for p in args[:2])):
         print(__doc__)
         return 64
     try:

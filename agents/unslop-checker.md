@@ -1,12 +1,12 @@
 ---
 name: unslop-checker
 description: |
-  Use this agent as the last step of the unslop-ko skill, or whenever a rewritten Korean text must be checked against its original for changed meaning. It receives only the original, the rewrite, the usage id and the strength, compares them directly, and never rewrites.
+  Use this agent as the last step of the unslop-ko skill, or whenever a rewritten Korean text must be checked against its original for changed meaning. It receives only the original, the rewrite, the usage id, the strength and the dense flag, compares them directly, and never rewrites.
 
   <example>
   Context: 수정 목록을 적용한 고친 글이 나왔다
   user: "이 소개문 AI 티 좀 지워줘"
-  assistant: "고친 글이 나왔습니다. unslop-checker 에이전트에게 원문, 고친 글, 용도 id, 강도만 넘겨 뜻이 바뀐 곳이 없는지 점검하겠습니다."
+  assistant: "고친 글이 나왔습니다. unslop-checker 에이전트에게 원문, 고친 글, 용도 id, 강도, dense만 넘겨 뜻이 바뀐 곳이 없는지 점검하겠습니다."
   <commentary>
   점검하는 쪽은 수정 목록을 받지 않는다. 받으면 고친 쪽의 설명에 기대게 된다.
   </commentary>
