@@ -9,7 +9,8 @@
   python3 unslop_config.py reset 이름        고친 파일을 백업으로 옮기고 기본값으로 돌아간다
 
 이름은 profiles/blog, prompts/edit 같은 꼴이다. show는 template도 받는다.
-사용자 폴더는 ~/.claude/unslop-ko이고 환경변수 UNSLOP_KO_HOME으로 바꾼다.
+두 플랫폼의 사용자 폴더는 ~/.config/unslop-ko다. 기존 ~/.claude/unslop-ko도 지원한다.
+환경변수 UNSLOP_KO_HOME으로 경로를 지정하면 해당 폴더만 사용한다.
 """
 import os
 import re
@@ -19,8 +20,22 @@ import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent / "skills" / "unslop-ko"
-USER = Path(os.environ.get("UNSLOP_KO_HOME") or "~/.claude/unslop-ko").expanduser()
 NAME = re.compile(r"(?:profiles|prompts)/[a-z0-9][a-z0-9-]*")
+
+
+def user_dir():
+    override = os.environ.get("UNSLOP_KO_HOME")
+    if override:
+        return Path(override).expanduser()
+    shared = Path.home() / ".config" / "unslop-ko"
+    legacy = Path.home() / ".claude" / "unslop-ko"
+    # 한 번에 한 곳만 읽고 쓴다. reset 뒤에 이전 규칙이 다시 나타나지 않게 한다.
+    if legacy.is_dir() and not shared.exists():
+        return legacy
+    return shared
+
+
+USER = user_dir()
 
 
 def paths(name):
