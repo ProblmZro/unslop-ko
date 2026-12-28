@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "unslop-ko",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "AI가 쓴 한국어 글을 용도와 강도에 맞춰 다듬는다. 내용과 구조는 두고 표현만 고치며, 정보가 모자란 곳을 짚어 준다.",
   "author": { "name": "ProblmZro" },
   "homepage": "https://github.com/ProblmZro/unslop-ko",
