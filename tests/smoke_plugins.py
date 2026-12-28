@@ -36,8 +36,10 @@ def smoke(home):
     assert claude["enabled"] and claude["version"] == codex["version"] == version
     roots = [Path(codex["installedPath"]), Path(claude["installPath"])]
     for root in roots:
-        for relative in ("skills/unslop-ko/SKILL.md", "agents/unslop-editor.md", "agents/unslop-checker.md"):
-            assert (root / relative).read_bytes() == (ROOT / relative).read_bytes()
+        for folder in ("skills/unslop-ko", "agents"):
+            for source in (ROOT / folder).rglob("*.md"):
+                relative = source.relative_to(ROOT)
+                assert (root / relative).read_bytes() == source.read_bytes(), relative
 
     def config(root, *args):
         return run(sys.executable, root / "scripts/unslop_config.py", *args)

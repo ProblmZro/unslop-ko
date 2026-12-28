@@ -38,12 +38,19 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(source["source"], "local")
         for path in (source["path"], claude["plugins"][0]["source"]):
             self.assertEqual((ROOT / path).resolve(), ROOT)
+
+    def test_skill_entry_and_references(self):
         skill = ROOT / "skills/unslop-ko/SKILL.md"
+        # 처음에 주입되는 지침만 작게 유지한다. CLI의 공식 제한값은 아니다.
+        self.assertLessEqual(skill.stat().st_size, 3072)
+        links = re.findall(r'\]\((references/[^)]+\.md)\)', skill.read_text(encoding="utf-8"))
+        self.assertEqual(set(links), {"references/workflow.md", "references/settings.md"})
+        references = [skill.parent / link for link in links]
         roles = [ROOT / f"agents/unslop-{role}.md" for role in ("editor", "checker")]
-        for doc in [skill, *roles]:
+        for doc in [skill, *references, *roles]:
             body = doc.read_text(encoding="utf-8")
             scripts = re.findall(r'python3 "([^"]+)"', body)
-            self.assertTrue(scripts)
+            self.assertTrue(scripts, doc)
             for script in scripts:
                 self.assertTrue(script.startswith("<ROOT>/scripts/"))
                 self.assertTrue((ROOT / script[len("<ROOT>/"):]).is_file())
